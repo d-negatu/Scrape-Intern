@@ -1,0 +1,10 @@
+# Google Sheets Configuration
+# Download credentials.json from Google Cloud Console
+GOOGLE_SHEETS_CREDENTIALS_FILE=credentials.json
+GOOGLE_SHEETS_TOKEN_FILE=token.json
+
+# Your Google Sheets Spreadsheet ID (will be created automatically if not provided)
+SPREADSHEET_ID=
+
+# Optional: Customize sheet name
+SHEET_NAME=Job Applications
