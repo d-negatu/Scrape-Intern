@@ -32,8 +32,29 @@ class GitHubInternshipScraper:
         # Split content into sections
         sections = content.split('## ')
         
+        print(f"Found {len(sections)} sections when splitting by '## '")
+        
+        # Debug: print section headers to find Software Engineering
+        for i, section in enumerate(sections):
+            first_line = section.split('\n')[0].strip()
+            if 'Software' in first_line or 'Engineering' in first_line:
+                print(f"Section {i}: '{first_line[:100]}...'")
+        
         for section in sections:
-            if 'Software Engineering' in section or 'Product Management' in section or 'Data Science' in section:
+            if 'Software Engineering Internship Roles' in section:
+                print(f"Processing section: {section.split('\n')[0][:50]}...")
+                
+                # Print the first 50 lines of the section to see formatting
+                print("=" * 60)
+                print("SOFTWARE ENGINEERING SECTION CONTENT:")
+                print("=" * 60)
+                lines = section.split('\n')
+                for i, line in enumerate(lines[:50]):
+                    print(f"{i:3d}: {line}")
+                print("=" * 60)
+                print(f"Total lines in section: {len(lines)}")
+                print("=" * 60)
+                
                 internships.extend(self._parse_section(section))
         
         return internships
@@ -41,16 +62,83 @@ class GitHubInternshipScraper:
     def _parse_section(self, section: str) -> List[Dict]:
         """Parse a specific section of the README"""
         internships = []
-        lines = section.split('\n')
         
-        # Skip the header line
-        for i, line in enumerate(lines[1:], 1):
-            if '|' in line and 'Company' not in line and '---' not in line:
-                internship = self._parse_table_row(line)
+        # Use BeautifulSoup to parse HTML table
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(section, 'html.parser')
+        
+        # Find the table
+        table = soup.find('table')
+        if not table:
+            print("No HTML table found in section")
+            return internships
+        
+        # Find all table rows (skip header)
+        rows = table.find_all('tr')[1:]  # Skip header row
+        
+        print(f"Found {len(rows)} table rows")
+        
+        for i, row in enumerate(rows):
+            cells = row.find_all('td')
+            if len(cells) >= 4:  # Need at least Company, Role, Location, Application
+                internship = self._parse_html_row(cells)
                 if internship:
+                    print(f"  -> Found internship: {internship['company']} - {internship['role']}")
                     internships.append(internship)
+                else:
+                    print(f"  -> Failed to parse row {i}")
         
+        print(f"Section returned {len(internships)} internships")
         return internships
+    
+    def _parse_html_row(self, cells) -> Dict:
+        """Parse a single HTML table row"""
+        try:
+            if len(cells) < 4:
+                return None
+            
+            # Extract company name (from first cell)
+            company_cell = cells[0]
+            company_link = company_cell.find('a')
+            if company_link:
+                company = company_link.get_text().strip()
+            else:
+                company = company_cell.get_text().strip()
+            
+            # Skip rows that are continuations (marked with ↳)
+            if company == '↳':
+                return None
+            
+            # Extract role (from second cell)
+            role = cells[1].get_text().strip()
+            
+            # Extract location (from third cell)
+            location = cells[2].get_text().strip()
+            
+            # Extract application URL (from fourth cell)
+            app_cell = cells[3]
+            app_link = app_cell.find('a')
+            application_url = app_link.get('href') if app_link else ''
+            
+            # Extract simplify URL (second link in application cell)
+            simplify_link = app_cell.find_all('a')
+            simplify_url = simplify_link[1].get('href') if len(simplify_link) > 1 else ''
+            
+            return {
+                'company': company,
+                'role': role,
+                'location': location,
+                'application_url': application_url,
+                'simplify_url': simplify_url,
+                'status': 'Not Applied',
+                'date_applied': '',
+                'notes': '',
+                'last_updated': ''
+            }
+            
+        except Exception as e:
+            logger.error(f"Error parsing HTML row: {e}")
+            return None
     
     def _parse_table_row(self, row: str) -> Dict:
         """Parse a single table row from the markdown"""
@@ -107,6 +195,15 @@ class GitHubInternshipScraper:
         """Get all internship opportunities from the repository"""
         logger.info("Fetching internship data from GitHub repository...")
         content = self.fetch_readme_content()
+        
+        # Print content to see what we're getting
+        print("=" * 50)
+        print("FETCHED CONTENT:")
+        print("=" * 50)
+        print(content[:2000])  # Print first 2000 characters
+        print("=" * 50)
+        print(f"Total content length: {len(content)} characters")
+        print("=" * 50)
         
         if not content:
             logger.error("Failed to fetch content from GitHub")
